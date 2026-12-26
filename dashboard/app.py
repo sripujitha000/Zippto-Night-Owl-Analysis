@@ -2,7 +2,6 @@
 import streamlit as st
 import pandas as pd
 import plotly.express as px
-from pathlib import Path
 
 # -------------------------------------------------
 # PAGE CONFIGURATION
@@ -15,88 +14,105 @@ st.set_page_config(
 )
 
 st.title("🌙 Zippto — Night Owl Analytics")
-st.caption("Business performance analysis | Night delivery launched 28 September 2026")
+st.caption(
+    "Business performance analysis | "
+    "Night delivery launched 28 September 2026"
+)
+
+st.info(
+    "This dashboard presents aggregated results from the "
+    "cleaned 16-week analysis. No individual customer or "
+    "order records are displayed."
+)
 
 # -------------------------------------------------
-# LOAD DATA
+# VERIFIED AGGREGATE RESULTS
 # -------------------------------------------------
 
-PROJECT_DIR = Path(__file__).resolve().parent.parent
-DATA_PATH = PROJECT_DIR / "data" / "processed"
+# Since-launch delivered orders
+total_orders = 173726
+night_orders = 29343
+day_orders = 144383
+night_share = 16.89
 
-orders_file = DATA_PATH / "orders_cleaned.csv"
+# Average order value
+aov_data = pd.DataFrame({
+    "Period": ["Day", "Night"],
+    "Average Order Value (₹)": [575.30, 475.08]
+})
 
-@st.cache_data
-def load_data():
-    df = pd.read_csv(orders_file)
-    df["created_ist"] = pd.to_datetime(
-        df["created_ist"], utc=True
-    ).dt.tz_convert("Asia/Kolkata")
+# On-time delivery
+ontime_data = pd.DataFrame({
+    "Period": ["Day", "Night"],
+    "On-time Delivery (%)": [66.58, 80.31]
+})
 
-    df["hour"] = df["created_ist"].dt.hour
-    df["period"] = df["hour"].apply(
-        lambda x: "Night" if x < 4 else "Day"
-    )
-
-    launch_date = pd.Timestamp("2026-09-28", tz="Asia/Kolkata")
-
-    df = df[
-        (df["status"] == "DELIVERED")
-        & (df["is_test"] == False)
-        & (df["created_ist"] >= launch_date)
-    ].copy()
-
-    return df
-
-try:
-    orders = load_data()
-except FileNotFoundError:
-    st.error(
-        "Cleaned data not found. Please run clean_data.py first."
-    )
-    st.stop()
-
-# -------------------------------------------------
-# KPI METRICS
-# -------------------------------------------------
-
-total_orders = len(orders)
-night_orders = (orders["period"] == "Night").sum()
-day_orders = (orders["period"] == "Day").sum()
-
-night_share = night_orders / total_orders * 100
-
-night_aov = orders.loc[
-    orders["period"] == "Night", "gmv"
-].mean()
-
-day_aov = orders.loc[
-    orders["period"] == "Day", "gmv"
-].mean()
-
-night_ontime = (
-    orders.loc[
-        orders["period"] == "Night", "delivered_minutes"
+# Net GMV by city
+city_gmv = pd.DataFrame({
+    "City": [
+        "Bengaluru", "Mumbai", "Gurugram", "Hyderabad"
+    ],
+    "Net GMV (₹)": [
+        32123771.74, 29164027.49,
+        17017372.66, 16815852.52
     ]
-    <= orders.loc[
-        orders["period"] == "Night", "promised_minutes"
-    ]
-).mean() * 100
+})
 
-day_ontime = (
-    orders.loc[
-        orders["period"] == "Day", "delivered_minutes"
+# Night orders by city
+city_orders = pd.DataFrame({
+    "City": [
+        "Bengaluru", "Mumbai", "Gurugram", "Hyderabad"
+    ],
+    "Night Orders": [10070, 8973, 5239, 5061]
+})
+
+# Contribution per night order by city
+contribution_data = pd.DataFrame({
+    "City": [
+        "Hyderabad", "Gurugram", "Mumbai", "Bengaluru"
+    ],
+    "Contribution per Night Order (₹)": [
+        -56.49, -55.24, -13.36, -5.61
     ]
-    <= orders.loc[
-        orders["period"] == "Day", "promised_minutes"
+})
+
+# Contribution by period
+period_contribution = pd.DataFrame({
+    "Period": ["Day", "Night"],
+    "Final Contribution (₹)": [
+        13699481.55, -751693.05
+    ],
+    "Contribution per Order (₹)": [
+        94.88, -25.62
     ]
-).mean() * 100
+})
+
+# Refund rate
+refund_data = pd.DataFrame({
+    "Period": ["Day", "Night"],
+    "Refund Rate (%)": [1.81, 2.72]
+})
+
+# Repeat customer results
+repeat_data = pd.DataFrame({
+    "Metric": [
+        "Customers with at least 1 night order",
+        "Customers with at least 2 night orders"
+    ],
+    "Customers": [8968, 7687]
+})
+
+# Experiment results
+experiment_data = pd.DataFrame({
+    "Group": ["Control", "Free Delivery"],
+    "Orders per Assigned User": [0.6501, 0.7467]
+})
 
 # -------------------------------------------------
-# KPI DISPLAY
+# BUSINESS OVERVIEW
 # -------------------------------------------------
 
-st.subheader("Business Overview")
+st.header("Business Overview")
 
 c1, c2, c3, c4 = st.columns(4)
 
@@ -108,106 +124,112 @@ c4.metric("Day Orders", f"{day_orders:,}")
 st.divider()
 
 # -------------------------------------------------
-# NIGHT VS DAY ANALYSIS
+# NIGHT VS DAY PERFORMANCE
 # -------------------------------------------------
 
-st.subheader("Night vs Day Performance")
+st.header("Night vs Day Performance")
 
 left, right = st.columns(2)
 
 with left:
-    aov_data = pd.DataFrame({
-        "Period": ["Day", "Night"],
-        "Average Order Value": [day_aov, night_aov]
-    })
-
     fig = px.bar(
         aov_data,
         x="Period",
-        y="Average Order Value",
+        y="Average Order Value (₹)",
         color="Period",
-        title="Average Order Value",
-        text_auto=".2f"
+        text_auto=".2f",
+        title="Average Order Value"
     )
-
     st.plotly_chart(fig, use_container_width=True)
 
 with right:
-    ontime_data = pd.DataFrame({
-        "Period": ["Day", "Night"],
-        "On-time Delivery (%)": [day_ontime, night_ontime]
-    })
-
     fig = px.bar(
         ontime_data,
         x="Period",
         y="On-time Delivery (%)",
         color="Period",
-        title="On-time Delivery Performance",
-        text_auto=".2f"
+        text_auto=".2f",
+        title="On-time Delivery Performance"
     )
-
     st.plotly_chart(fig, use_container_width=True)
 
 st.divider()
 
 # -------------------------------------------------
-# CITY-WISE NIGHT ORDERS
+# CITY PERFORMANCE
 # -------------------------------------------------
 
-st.subheader("Night Orders by City")
+st.header("City-wise Business Performance")
 
-city_data = (
-    orders[orders["period"] == "Night"]
-    .groupby("city")
-    .size()
-    .reset_index(name="Night Orders")
-    .sort_values("Night Orders", ascending=False)
+left, right = st.columns(2)
+
+with left:
+    fig = px.bar(
+        city_gmv,
+        x="City",
+        y="Net GMV (₹)",
+        color="City",
+        title="Net GMV by City",
+        text_auto=",.0f"
+    )
+    st.plotly_chart(fig, use_container_width=True)
+
+with right:
+    fig = px.bar(
+        city_orders,
+        x="City",
+        y="Night Orders",
+        color="City",
+        title="Night Orders by City",
+        text_auto=True
+    )
+    st.plotly_chart(fig, use_container_width=True)
+
+st.divider()
+
+# -------------------------------------------------
+# CONTRIBUTION ANALYSIS
+# -------------------------------------------------
+
+st.header("Contribution Margin Analysis")
+
+left, right = st.columns(2)
+
+with left:
+    fig = px.bar(
+        period_contribution,
+        x="Period",
+        y="Contribution per Order (₹)",
+        color="Period",
+        text_auto=".2f",
+        title="Contribution per Order"
+    )
+    st.plotly_chart(fig, use_container_width=True)
+
+with right:
+    fig = px.bar(
+        contribution_data,
+        x="City",
+        y="Contribution per Night Order (₹)",
+        color="City",
+        text_auto=".2f",
+        title="Night Contribution per Order by City"
+    )
+    st.plotly_chart(fig, use_container_width=True)
+
+st.dataframe(
+    period_contribution,
+    use_container_width=True,
+    hide_index=True
 )
 
-fig = px.bar(
-    city_data,
-    x="city",
-    y="Night Orders",
-    color="city",
-    title="Night Orders by City",
-    text_auto=True
-)
-
-st.plotly_chart(fig, use_container_width=True)
+st.divider()
 
 # -------------------------------------------------
-# CITY-WISE NIGHT CONTRIBUTION
+# REFUND ANALYSIS
 # -------------------------------------------------
 
-st.subheader("Night Contribution Margin by City")
-
-contribution_data = pd.DataFrame({
-    "City": ["Hyderabad", "Gurugram", "Mumbai", "Bengaluru"],
-    "Contribution per Night Order": [-56.49, -55.24, -13.36, -5.61]
-})
-
-fig = px.bar(
-    contribution_data,
-    x="City",
-    y="Contribution per Night Order",
-    color="City",
-    title="Contribution per Night Order (₹)",
-    text_auto=".2f"
-)
-
-st.plotly_chart(fig, use_container_width=True)
-
-# -------------------------------------------------
-# REFUND RATE
-# -------------------------------------------------
-
-st.subheader("Refund Rate Comparison")
-
-refund_data = pd.DataFrame({
-    "Period": ["Day", "Night"],
-    "Refund Rate (%)": [1.81, 2.72]
-})
+st.header("Refund Rate Comparison")
 
 fig = px.bar(
     refund_data,
@@ -220,16 +242,32 @@ fig = px.bar(
 
 st.plotly_chart(fig, use_container_width=True)
 
+st.divider()
+
 # -------------------------------------------------
-# EXPERIMENT RESULTS
+# REPEAT CUSTOMER ANALYSIS
 # -------------------------------------------------
 
-st.subheader("Free Delivery Experiment")
+st.header("Night Customer Retention")
 
-experiment_data = pd.DataFrame({
-    "Group": ["Control", "Free Delivery"],
-    "Orders per Assigned User": [0.6501, 0.7467]
-})
+st.metric(
+    "Night Repeat Customer Rate",
+    "85.72%"
+)
+
+st.dataframe(
+    repeat_data,
+    use_container_width=True,
+    hide_index=True
+)
+
+st.divider()
+
+# -------------------------------------------------
+# FREE DELIVERY EXPERIMENT
+# -------------------------------------------------
+
+st.header("Free Delivery Experiment")
 
 fig = px.bar(
     experiment_data,
@@ -242,10 +280,32 @@ fig = px.bar(
 
 st.plotly_chart(fig, use_container_width=True)
 
-st.success(
-    "Dashboard loaded successfully! "
-    "Data reflects cleaned delivered orders since launch."
+st.metric(
+    "Observed Order Lift",
+    "+14.85%"
 )
+
+st.caption(
+    "Observed experiment difference was statistically significant. "
+    "Profitability should be evaluated before scaling free delivery."
+)
+
+# -------------------------------------------------
+# CONCLUSION
+# -------------------------------------------------
+
+st.divider()
+
+st.header("Key Business Insight")
+
+st.warning(
+    "Night delivery has demand and better on-time performance, "
+    "but its final contribution is negative at ₹25.62 per order. "
+    "Review fixed costs, refunds and city-level profitability "
+    "before expanding the initiative."
+)
+
+st.success("Dashboard loaded successfully!")
 
 st.caption(
     "Prepared as part of the Zippto Night Owl Data Analyst project."
